@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Analizador de Documentos</title>
+    <link rel="stylesheet" href="css/estilo.css">
+    <style>
+        /* Pequeños estilos locales que dependen de las variables del CSS global */
+        .input-section { margin-bottom: 20px; }
+        .input-field { width:100%; padding:10px; border-radius:8px; border:1px solid var(--card-border); background:var(--bg); color:var(--text); }
+        .analyze-btn { padding:10px 16px; border-radius:8px; background:var(--accent); color:#fff; border:0; cursor:pointer; }
+        .analyze-btn[disabled] { opacity:0.6; cursor:not-allowed; }
+        .results-display { white-space:pre-wrap; font-family:Consolas,monospace; font-size:13px; padding:12px; border-radius:8px; background:rgba(0,0,0,0.06); color:var(--text); }
+        .hint { font-size:12px; color:var(--muted); }
+        .loading { display:inline-block; margin-left:8px; }
+        .error { color:#ef4444; background: rgba(239,68,68,0.06); padding:10px; border-radius:6px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Analizador de Documentos</h1>
+        <p class="subtitle">Analiza documentos usando Azure Document Intelligence</p>
+
+        <div class="input-section">
+            <input id="documentUrl" class="input-field" type="text" placeholder="Ingrese la URL del documento a analizar">
+            <p class="hint">URL de ejemplo: <a href="#" id="ejemploLink">Cargar documento de ejemplo</a></p>
+            <button id="analyzeBtn" class="analyze-btn">Analizar Documento</button>
+        </div>
+
+        <div class="status-section"><span id="loadingStatus"></span></div>
+
+        <div class="results-section">
+            <pre id="analysisResults" class="results-display" role="status" aria-live="polite"></pre>
+        </div>
+    </div>
+
+    <script src="js/Analisidocumento.js"></script>
+    <script>
+        // Wrapper seguro para iniciar el análisis desde la UI.
+        (function() {
+            const urlInput = document.getElementById('documentUrl');
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            const loadingStatus = document.getElementById('loadingStatus');
+            const resultsDisplay = document.getElementById('analysisResults');
+            const ejemploLink = document.getElementById('ejemploLink');
+
+            ejemploLink.addEventListener('click', function(e) { e.preventDefault(); cargarEjemplo(); });
+            analyzeBtn.addEventListener('click', startAnalysis);
+
+            function cargarEjemplo() {
+                urlInput.value = 'https://raw.githubusercontent.com/Azure-Samples/cognitive-services-REST-api-samples/master/curl/form-recognizer/sample-layout.pdf';
+            }
+
+            async function startAnalysis() {
+                // Limpieza UI
+                resultsDisplay.classList.remove('error');
+                resultsDisplay.textContent = '';
+
+                const url = urlInput.value && urlInput.value.trim();
+                if (!url) {
+                    alert('Por favor, ingrese una URL válida');
+                    return;
+                }
+
+                analyzeBtn.disabled = true;
+                loadingStatus.textContent = 'Analizando documento...';
+
+                try {
+                    // Llamada al código de análisis (debe exportar analyzeDocument)
+                    if (typeof analyzeDocument !== 'function') {
+                        throw new Error('Función analyzeDocument(url) no encontrada en js/Analisidocumento.js');
+                    }
+
+                    const results = await analyzeDocument(url);
+
+                    if (!results) {
+                        resultsDisplay.textContent = 'No se obtuvieron resultados del análisis.';
+                        loadingStatus.textContent = '';
+                        return;
+                    }
+
+                    // Formatear salida
+                    let out = '';
+
+                    if (Array.isArray(results.texto) && results.texto.length) {
+                        out += '📄 TEXTO EXTRAÍDO:\n\n';
+
+                        // Helper para formatear la confianza en el mismo formato que pediste
+                        const formatConfidence = (conf) => {
+                            // Si es objeto, intentar extraer un campo conocido
+                            const extractFromObject = (obj) => {
+                                if (obj == null) return null;
+                                if (typeof obj !== 'object') return obj;
+                                const keys = ['valor','value','score','confidence','porcentaje','percent','percentage','pct'];
+                                for (const k of keys) {
+                                    if (k in obj && obj[k] !== undefined && obj[k] !== null) return obj[k];
+                                }
+                                // intentar con propiedades en mayúsculas/minúsculas
+                                for (const k of Object.keys(obj)) {
+                                    const low = k.toLowerCase();
+                                    if (keys.includes(low)) return obj[k];
+                                }
+                                // si no encontró, devolver JSON string para mostrar algo legible
+                                try { return JSON.stringify(obj); } catch (e) { return String(obj); }
+                            };
+
+                            if (conf === null || conf === undefined || conf === '') {
+                                return 'No disponible - El servicio no proporcionó un valor de confianza para este elemento';
+                            }
+
+                            // Si conf es objeto, extraer posible valor
+                            if (typeof conf === 'object') {
+                                conf = extractFromObject(conf);
+                            }
+
+                            // Ahora conf puede ser número o string
+                            if (typeof conf === 'number') {
+                                // si está entre 0 y 1 asumimos fracción
+                                if (conf > 0 && conf <= 1) {
+                                    const pct = Math.round(conf * 100);
+                                    const level = pct >= 85 ? 'Alta confianza en la extracción' : pct >= 60 ? 'Confianza media en la extracción' : 'Baja confianza en la extracción';
+                                    return `${pct}% - ${level}`;
+                                }
+                                // si ya está en 0-100
+                                const pct100 = Math.round(conf);
+                                const level2 = pct100 >= 85 ? 'Alta confianza en la extracción' : pct100 >= 60 ? 'Confianza media en la extracción' : 'Baja confianza en la extracción';
+                                return `${pct100}% - ${level2}`;
+                            }
+
+                            // Si viene como string que contiene un número (ej. "0.95" o "95%"), o un JSON string
+                            const str = String(conf).trim();
+                            // si es JSON con un número dentro
+                            if (str.startsWith('{') || str.startsWith('[')) {
+                                // intento parsear y extraer
+                                try {
+                                    const parsedObj = JSON.parse(str);
+                                    const candidate = extractFromObject(parsedObj);
+                                    return formatConfidence(candidate);
+                                } catch (e) {
+                                    return str; // mostrar el JSON como texto
+                                }
+                            }
+
+                            const parsed = parseFloat(str.replace('%',''));
+                            if (!Number.isNaN(parsed)) {
+                                if (parsed > 0 && parsed <= 1) {
+                                    const pct = Math.round(parsed * 100);
+                                    const level = pct >= 85 ? 'Alta confianza en la extracción' : pct >= 60 ? 'Confianza media en la extracción' : 'Baja confianza en la extracción';
+                                    return `${pct}% - ${level}`;
+                                }
+                                const pct100 = Math.round(parsed);
+                                const level2 = pct100 >= 85 ? 'Alta confianza en la extracción' : pct100 >= 60 ? 'Confianza media en la extracción' : 'Baja confianza en la extracción';
+                                return `${pct100}% - ${level2}`;
+                            }
+
+                            // Si no se pudo parsear, devolver tal cual
+                            return str;
+                        };
+
+                        results.texto.forEach((p, i) => {
+                            out += `Párrafo ${i+1}\n`;
+                            const confVal = p.confianza ?? p.confidence ?? null;
+                            out += `Confianza: ${formatConfidence(confVal)}\n`;
+                            out += `${p.texto || ''}\n\n`;
+                        });
+                    }
+
+                    if (Array.isArray(results.tablas) && results.tablas.length) {
+                        out += '\n📊 TABLAS ENCONTRADAS:\n\n';
+                        results.tablas.forEach((t, ti) => {
+                            out += `Tabla ${ti+1} (${t.filas}x${t.columnas}):\n`;
+                            const matrix = Array.from({length: t.filas}, () => Array(t.columnas).fill(''));
+                            (t.celdas || []).forEach(c => { matrix[c.fila] && (matrix[c.fila][c.columna] = c.texto || ''); });
+                            matrix.forEach(row => out += '| ' + row.map(cell => (cell||'').padEnd(18)).join(' | ') + ' |\n');
+                            out += '\n';
+                        });
+                    }
+
+                    if (Array.isArray(results.formularios) && results.formularios.length) {
+                        out += '\n📝 CAMPOS DE FORMULARIO:\n\n';
+                        results.formularios.forEach(f => out += `${f.nombre}: ${f.valor}\n`);
+                    }
+
+                    resultsDisplay.textContent = out || 'No se encontraron elementos para analizar en el documento.';
+                    loadingStatus.textContent = '¡Análisis completado!';
+
+                } catch (err) {
+                    console.error(err);
+                    loadingStatus.textContent = 'Error en el análisis';
+                    resultsDisplay.textContent = `Error: ${err.message || err}`;
+                    resultsDisplay.classList.add('error');
+                } finally {
+                    analyzeBtn.disabled = false;
+                }
+            }
+
+            // Mostrar console.log y console.error en el área de resultados (opcional)
+            const origLog = console.log.bind(console);
+            console.log = function(...args) {
+                const msg = args.join(' ');
+                resultsDisplay.textContent += msg + '\n';
+                origLog(...args);
+            };
+
+            const origError = console.error.bind(console);
+            console.error = function(...args) {
+                const msg = args.join(' ');
+                resultsDisplay.textContent += 'Error: ' + msg + '\n';
+                resultsDisplay.classList.add('error');
+                origError(...args);
+            };
+        })();
+    </script>
+</body>
+</html>

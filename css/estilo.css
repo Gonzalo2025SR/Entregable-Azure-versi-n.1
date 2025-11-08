@@ -1,0 +1,91 @@
+ :root {
+   --bg: #0b1220;
+   --bg-grad-1: #0b1220;
+   --bg-grad-2: #111827;
+   --card: rgba(255, 255, 255, 0.08);
+   --card-border: rgba(255, 255, 255, 0.12);
+   --text: #e5e7eb;
+   --muted: #94a3b8;
+   --accent: #0ea5e9;
+ }
+
+ @media (prefers-color-scheme: light) {
+   :root {
+     --bg: #f5f7fb;
+     --bg-grad-1: #f8fafc;
+     --bg-grad-2: #eef2f7;
+     --card: rgba(255, 255, 255, 0.9);
+     --card-border: rgba(15, 23, 42, 0.08);
+     --text: #0f172a;
+     --muted: #475569;
+     --accent: #0ea5e9;
+   }
+ }
+
+ html, body { height: 100%; }
+
+ body {
+   margin: 0;
+   font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+   color: var(--text);
+   background:
+     radial-gradient(1200px 600px at 10% -10%, rgba(14,165,233,0.25), transparent 60%),
+     radial-gradient(1000px 500px at 110% 10%, rgba(99,102,241,0.2), transparent 60%),
+     linear-gradient(180deg, var(--bg-grad-1), var(--bg-grad-2));
+   min-height: 100svh;
+   display: grid;
+   place-items: center;
+   padding: 24px;
+ }
+
+ .container {
+   width: 100%;
+   max-width: 960px;
+   background: var(--card);
+   border: 1px solid var(--card-border);
+   border-radius: 16px;
+   box-shadow:
+     0 1px 2px rgba(0,0,0,0.06),
+     0 8px 30px rgba(2,6,23,0.25);
+   backdrop-filter: saturate(140%) blur(10px);
+   -webkit-backdrop-filter: saturate(140%) blur(10px);
+   padding: 28px;
+ }
+
+ h1 {
+   margin: 0 0 18px 0;
+   font-weight: 800;
+   letter-spacing: -0.02em;
+   line-height: 1.1;
+   font-size: clamp(26px, 3.2vw, 36px);
+   background: linear-gradient(90deg, var(--text), var(--accent));
+   -webkit-background-clip: text;
+   background-clip: text;
+   color: transparent;
+ }
+
+ .subtitle {
+   margin: 0 0 18px 0;
+   color: var(--muted);
+   font-size: 15px;
+ }
+
+ .iframe-wrap {
+   border-radius: 14px;
+   overflow: hidden;
+   border: 1px solid var(--card-border);
+   background: rgba(2,6,23,0.08);
+   box-shadow: inset 0 0 0 1px rgba(255,255,255,0.02);
+ }
+
+ iframe {
+   display: block;
+   width: 100%;
+   height: clamp(500px, 70svh, 900px);
+   border: 0;
+ }
+
+ @media (max-width: 640px) {
+   .container { padding: 20px; border-radius: 14px; }
+   .iframe-wrap { border-radius: 12px; }
+ }
